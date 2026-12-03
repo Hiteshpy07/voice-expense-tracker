@@ -65,6 +65,25 @@ def parse_args() -> argparse.Namespace:
     )
     return parser.parse_args()
 
+
+def play_wav(path: Path) -> None:
+    """Play a WAV file using the first available system audio player."""
+    candidates: list[list[str]] = [
+        ["afplay", str(path)],
+        ["ffplay", "-autoexit", "-nodisp", "-loglevel", "error", str(path)],
+        ["paplay", str(path)],
+        ["aplay", str(path)],
+    ]
+    for cmd in candidates:
+        if shutil.which(cmd[0]):
+            subprocess.run(cmd, check=True)
+            return
+    raise RuntimeError(
+        "No supported audio player found (tried afplay, ffplay, paplay, aplay). "
+        "Re-run with --no-play and open the saved WAV manually."
+    )
+
+
 async def synthesize_odia_wav(args: argparse.Namespace) -> int:
     """Call Sarvam AsyncSarvamAI TTS, save the WAV, and optionally play it."""
     load_dotenv()
