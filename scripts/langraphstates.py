@@ -53,7 +53,7 @@ sarvam_client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
 
 #declaring state of the whole langraph loops 
 
-class VoiceagentState(TypedDict):
+class VoiceAgentState(TypedDict):
     messages:Annotated[list[AnyMessage],add_messages]
     kahat_balances:dict[str,list] #{"Hitesh": 500}
     audio_path: str | None
@@ -61,6 +61,116 @@ class VoiceagentState(TypedDict):
     transcript: str | None
     reply_text: str | None
     output_wav_path: str | None
+
+
+
+#tools declaration
+
+#necessary check , for no duplicate keyy
+def find_customer_key(balances: dict[str, int], name: str) -> str:
+    """Match existing customer name case-insensitively, or use the given name."""
+    for existing in balances:
+        if existing.lower() == name.strip().lower():
+            return existing
+    return name.strip().title()
+
+
+@tool
+def get_customer_balance(
+    customer_name: str,
+    state: Annotated[VoiceAgentState, InjectedState],
+) -> str:
+    """Get a customer's pending khata balance in rupees."""
+    balances = state.get("khata_balances", {})
+    key = find_customer_key(balances, customer_name)
+    amount = balances.get(key, 0)
+    return f"{key} has a pending balance of {amount} rupees."
+
+
+@tool
+def record_payment(
+    customer_name: str,
+    amount_inr: int,
+    state: Annotated[VoiceAgentState, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
+    """Record a payment received from a customer (reduces their khata balance)."""
+    if amount_inr <= 0:
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content="Amount must be greater than zero.",
+                        tool_call_id=tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    balances = dict(state.get("khata_balances", {}))
+    key = find_customer_key(balances, customer_name)
+    new_balance = max(0, balances.get(key, 0) - amount_inr)
+    balances[key] = new_balance
+
+    return Command(
+        update={
+            "khata_balances": balances,
+            "messages": [
+                ToolMessage(
+                    content=f"Recorded {amount_inr} rupees payment from {key}. New balance is {new_balance} rupees.",
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        }
+    )
+
+
+
+@tool
+def add_credit(
+    customer_name: str,
+    amount_inr: int,
+    state: Annotated[VoiceAgentState, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
+    """Add credit (udhar/baki) to a customer's khata balance."""
+    if amount_inr <= 0:
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content="Amount must be greater than zero.",
+                        tool_call_id=tool_call_id,
+                    )
+                ]
+            }
+        )
+
+    balances = dict(state.get("khata_balances", {}))
+    key = find_customer_key(balances, customer_name)
+    new_balance = balances.get(key, 0) + amount_inr
+    balances[key] = new_balance
+
+    return Command(
+        update={
+            "khata_balances": balances,
+            "messages": [
+                ToolMessage(
+                    content=f"Added {amount_inr} rupees credit for {key}. New balance is {new_balance} rupees.",
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        }
+    )
+
+TOOLS =[get_customer_balance,record_payment,add_credit]
+llm_with_tools = ChatSarvam(model="sarvam-30b", temperature=0.2).bind_tools(TOOLS)
+
+#declared the v1 toos and gave sarvam, a conext about it 
+
+
+
+
 
 
 
