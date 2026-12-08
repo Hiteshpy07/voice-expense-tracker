@@ -266,3 +266,38 @@ builder.add_edge("tools", "agent")
 builder.add_edge("tts", END)
 
 app = builder.compile(checkpointer=MemorySaver())
+
+
+#demo and testing main block 
+if __name__ == "__main__":
+    config = {
+        "configurable": {"thread_id": "shop-demo-1"},
+        "recursion_limit": 8,
+    }
+
+    audio_sample = Path("output/odia_test.wav")
+    turn1_input: VoiceAgentState = {
+        "messages": [],
+        "khata_balances": {"Hitesh": 500},
+        "audio_path": str(audio_sample) if audio_sample.exists() else None,
+        "text_input": None if audio_sample.exists() else "Hitesh 300 taka dela",
+        "transcript": None,
+        "reply_text": None,
+        "output_wav_path": None,
+    }
+
+    print("--- Turn 1 ---")
+    res1 = app.invoke(turn1_input, config=config)
+    print("After Turn 1 balances:", res1["khata_balances"])
+
+    print("\n--- Turn 2 (same thread_id, no khata_balances passed) ---")
+    res2 = app.invoke({"text_input": "Ebe Hitesh ra baki kete achhi?"}, config=config)
+    print("After Turn 2 balances:", res2["khata_balances"])
+
+
+
+
+
+
+
+
