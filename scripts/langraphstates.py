@@ -222,6 +222,7 @@ def extract_reply_text(content: object) -> str:
     else:
         raw = str(content or "")
     return raw.replace("*", "").replace("#", "").replace("`", "").strip()
+#very clean way , to handle it , deep dowm more on it 
 
 #speaking the cleaned and cropped reply
 def tts_node(state: VoiceAgentState) -> dict:
@@ -235,3 +236,20 @@ def tts_node(state: VoiceAgentState) -> dict:
         model="bulbul:v3",
         speaker="priya",
     )
+
+#saving the reply , tts output audio for later conext
+#but one im note- for passingit to conext , need to stream it , mange the storage , need to linmit it
+    out_path = Path("output/langgraph_reply.wav")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    save(resp, str(out_path))
+
+    if shutil.which("afplay"):
+        subprocess.run(["afplay", str(out_path)], check=True)
+
+    return {
+        "reply_text": clean_reply,
+        "output_wav_path": str(out_path),
+    }
+
+
+
