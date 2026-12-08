@@ -251,5 +251,18 @@ def tts_node(state: VoiceAgentState) -> dict:
         "output_wav_path": str(out_path),
     }
 
+#building the graph and connecting the nodes
+builder = StateGraph(VoiceAgentState)
+builder.add_node("stt", stt_node)
+builder.add_node("agent", agent_node)
+builder.add_node("tools", tools_node)
+builder.add_node("tts", tts_node)
 
+builder.add_edge(START, "stt")
+builder.add_edge("stt", "agent")
+# If LLM called a tool -> "tools"; if finished -> "tts"
+builder.add_conditional_edges("agent", tools_condition, {"tools": "tools", END: "tts"})
+builder.add_edge("tools", "agent")
+builder.add_edge("tts", END)
 
+app = builder.compile(checkpointer=MemorySaver())
