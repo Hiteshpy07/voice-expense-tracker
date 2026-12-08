@@ -210,3 +210,28 @@ def agent_node(state: VoiceAgentState) -> dict:
 tools_node = ToolNode(TOOLS)
 
 #will get a ai reply from teh agent , need to crop it to convert it for tts
+
+def extract_reply_text(content: object) -> str:
+    """Normalize AI reply into clean plain text for TTS."""
+    if isinstance(content, list):
+        parts = [
+            block.get("text", "") if isinstance(block, dict) else str(block)
+            for block in content
+        ]
+        raw = " ".join(parts)
+    else:
+        raw = str(content or "")
+    return raw.replace("*", "").replace("#", "").replace("`", "").strip()
+
+#speaking the cleaned and cropped reply
+def tts_node(state: VoiceAgentState) -> dict:
+    """Node 4:speaking the final cropped reply"""
+    clean_reply = extract_reply_text(state["messages"][-1].content)
+    print(f"[TTS] Speaking: {clean_reply}")
+
+    resp = sarvam_client.text_to_speech.convert(
+        text=clean_reply,
+        language_code="od-IN",
+        model="bulbul:v3",
+        speaker="priya",
+    )
