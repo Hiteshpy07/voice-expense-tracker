@@ -54,8 +54,8 @@ sarvam_client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
 #declaring state of the whole langraph loops 
 
 class VoiceAgentState(TypedDict):
-    messages:Annotated[list[AnyMessage],add_messages]
-    kahat_balances:dict[str,list] #{"Hitesh": 500}
+    messages: Annotated[list[AnyMessage], add_messages]
+    khata_balances: dict[str, int]  # e.g. {"Hitesh": 500}
     audio_path: str | None
     text_input: str | None
     transcript: str | None
@@ -166,11 +166,31 @@ def add_credit(
 TOOLS =[get_customer_balance,record_payment,add_credit]
 llm_with_tools = ChatSarvam(model="sarvam-30b", temperature=0.2).bind_tools(TOOLS)
 
-#declared the v1 toos and gave sarvam, a conext about it 
+#declared the v1 tools and gave sarvam, a conext about it 
 
+#block 3 the 4 graph nodes
+def stt_node(state: VoiceAgentState) -> dict:
+    """Node 1: Transcribe audio via Saaras V4 (or use text_input) -> HumanMessage."""
+    if state.get("audio_path"):
+        with open(state["audio_path"], "rb") as audio_file:
+            resp = sarvam_client.speech_to_text.transcribe(
+                file=audio_file,
+                model="saaras:v4",
+                mode="codemix",
+                language_code="od-IN",
+                keyterms=["Hisabi", "Hitesh", "Rajesh", "PhonePe"],
+            )
+        user_text = resp.transcript.strip()
+    else:
+        user_text = (state.get("text_input") or "").strip()
 
-
-
-
-
+    print(f"[STT] User said: {user_text}")
+    return {
+        "transcript": user_text,
+        "messages": [HumanMessage(content=user_text)],
+        "audio_path": None,
+        "text_input": None,
+    }#turned the audio inputs into messgaes to appent=d that for the agents
+    #for now the input is audiopath need to figure hwo it the audio input is saved!!!
+    # to reuce the latency and make the pipeline interruptible - think more of it
 
