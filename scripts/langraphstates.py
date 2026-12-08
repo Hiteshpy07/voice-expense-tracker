@@ -194,3 +194,19 @@ def stt_node(state: VoiceAgentState) -> dict:
     #for now the input is audiopath need to figure hwo it the audio input is saved!!!
     # to reuce the latency and make the pipeline interruptible - think more of it
 
+def agent_node(state: VoiceAgentState) -> dict:
+    """Node 2: Think + pick tools or write the final spoken Odia reply."""
+    system_prompt = SystemMessage(
+        content=(
+            "You are Hisabi, a voice assistant for an Indian shopkeeper. "
+            "Use the tools to read or update customer khata balances. "
+            "Reply in 1 to 2 short plain-text Odia sentences suitable for speech. "
+            "Never use markdown, bullet points, or symbols like ₹."
+        )#passign the context
+    )
+    response = llm_with_tools.invoke([system_prompt, *state["messages"]])#already pass the ttols in llm_with_tools
+
+    return {"messages": [response]}
+tools_node = ToolNode(TOOLS)
+
+#will get a ai reply from teh agent , need to crop it to convert it for tts
