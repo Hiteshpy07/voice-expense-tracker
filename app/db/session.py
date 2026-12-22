@@ -46,3 +46,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency that yields one isolated DB session per request."""
     async with AsyncSessionLocal() as session:
         yield session
+
+
+
+#sqllite db setup , will changes it to postgres setup later 
