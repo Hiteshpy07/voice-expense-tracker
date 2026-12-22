@@ -41,6 +41,42 @@ class Shop(Base):
 class Transaction(Base):
     __tablename__ = "transactions"
 
+    #idk whats this means
+    #thesse are special rules applied to all table 
+
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_transaction_id", name="uq_provider_tx"),#thises values will exist itn the table only once ,and no duplicate valuyes
+        CheckConstraint("amount_paise > 0", name="ck_positive_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shop_id: Mapped[int] = mapped_column(
+        ForeignKey("shops.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )#foreign key to connect the two tables
+
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_transaction_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_qr_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(8), default="INR")
+    status: Mapped[str] = mapped_column(String(32), default="captured")
+    payer_vpa: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    payer_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    spoken_text: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    tts_status: Mapped[str] = mapped_column(String(32), default="pending")
+    raw_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    shop: Mapped["Shop"] = relationship(back_populates="transactions")
+
+
+
+
 
 
 
