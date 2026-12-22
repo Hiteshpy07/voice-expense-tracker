@@ -30,12 +30,14 @@ import subprocess
 from pathlib import Path
 from typing import Annotated, TypedDict
 
+import httpx
 from dotenv import load_dotenv
 
 #langchain and langraph imports
 from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import InjectedToolCallId, tool
 from langchain_sarvam import ChatSarvam
+from langchain_openrouter import ChatOpenRouter
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
@@ -56,6 +58,7 @@ sarvam_client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
 class VoiceAgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     khata_balances: dict[str, int]  # e.g. {"Hitesh": 500}
+    token_usage: dict[str, int]  # accumulated input/output/total tokens
     audio_path: str | None
     text_input: str | None
     transcript: str | None
@@ -164,7 +167,10 @@ def add_credit(
     )
 
 TOOLS =[get_customer_balance,record_payment,add_credit]
-llm_with_tools = ChatSarvam(model="sarvam-30b", temperature=0.2).bind_tools(TOOLS)
+llm_with_tools = ChatOpenRouter(model="google/gemini-2.5-flash", temperature=0.2,
+max_tokens=200,# Hard cap on output tokens per call (cost + TTS speed)
+max_retries=2,
+    ).bind_tools(TOOLS)
 
 #declared the v1 tools and gave sarvam, a conext about it 
 
@@ -206,7 +212,22 @@ def agent_node(state: VoiceAgentState) -> dict:
     )
     response = llm_with_tools.invoke([system_prompt, *state["messages"]])#already pass the ttols in llm_with_tools
 
-    return {"messages": [response]}
+    # Track per-call and accumulated token usage across turns
+    call_usage = getattr(response, "usage_metadata", None) or {}
+    prev_usage = state.get("token_usage") or {}
+    updated_usage = {
+        "input_tokens": prev_usage.get("input_tokens", 0) + call_usage.get("input_tokens", 0),
+        "output_tokens": prev_usage.get("output_tokens", 0) + call_usage.get("output_tokens", 0),
+        "total_tokens": prev_usage.get("total_tokens", 0) + call_usage.get("total_tokens", 0),
+    }
+    if call_usage:
+        print(
+            f"[Tokens] This call: in={call_usage.get('input_tokens', 0)} "
+            f"out={call_usage.get('output_tokens', 0)} | "
+            f"Session total={updated_usage['total_tokens']}"
+        )
+
+    return {"messages": [response], "token_usage": updated_usage}
 tools_node = ToolNode(TOOLS)
 
 #will get a ai reply from teh agent , need to crop it to convert it for tts
@@ -268,8 +289,33 @@ builder.add_edge("tts", END)
 app = builder.compile(checkpointer=MemorySaver())
 
 
+def print_openrouter_key_usage() -> None:
+    """Print OpenRouter API key spending and remaining key limit."""
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        print("[OpenRouter] OPENROUTER_API_KEY not set; skipping balance check.")
+        return
+
+    try:
+        r = httpx.get(
+            "https://openrouter.ai/api/v1/key",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=10.0,
+        )
+        r.raise_for_status()
+        data = r.json().get("data", {})
+        print(
+            f"[OpenRouter] Used: ${data.get('usage', 0):.5f} | "
+            f"Remaining limit: {data.get('limit_remaining')}"
+        )
+    except httpx.HTTPError as exc:
+        print(f"[OpenRouter] Key usage check failed: {exc}")
+
+
 #demo and testing main block 
 if __name__ == "__main__":
+    print_openrouter_key_usage()
+
     config = {
         "configurable": {"thread_id": "shop-demo-1"},
         "recursion_limit": 8,
@@ -279,6 +325,7 @@ if __name__ == "__main__":
     turn1_input: VoiceAgentState = {
         "messages": [],
         "khata_balances": {"Hitesh": 500},
+        "token_usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
         "audio_path": str(audio_sample) if audio_sample.exists() else None,
         "text_input": None if audio_sample.exists() else "Hitesh 300 taka dela",
         "transcript": None,
@@ -293,6 +340,8 @@ if __name__ == "__main__":
     print("\n--- Turn 2 (same thread_id, no khata_balances passed) ---")
     res2 = app.invoke({"text_input": "Ebe Hitesh ra baki kete achhi?"}, config=config)
     print("After Turn 2 balances:", res2["khata_balances"])
+    print("Session token usage:", res2["token_usage"])
+    print_openrouter_key_usage()
 
 
 
