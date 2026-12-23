@@ -18,7 +18,7 @@ def format_payment(amount_paise:int,owner_name:str,payer_name: str | None = None
     amount_str = f"{rupees}" if paise == 0 else f"{rupees}.{paise:02d}"
 
     if payer_name:
-        final_odiatxt=f"{payer_name} ଭାଇ, {amount_str} ଟଙ୍କା ମୋଲି ଯାଉ। ଧନ୍ୟବାଦ {owner_name}।"
+        final_odiatxt=f"{payer_name} ଭାଇ, {amount_str} ଟଙ୍କା ମିଳିଗଲା। ଧନ୍ୟବାଦ {owner_name}।"
     else:
         final_odiatxt=f"{amount_str} ଟଙ୍କା ମିଳିଗଲା। ଧନ୍ୟବାଦ {owner_name}।"
     
