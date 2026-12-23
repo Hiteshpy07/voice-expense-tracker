@@ -126,3 +126,5 @@ if __name__ == "__main__":
     asyncio.run(main())
 
 
+'''this was lane 1 just connectiing the paynmnt , the db and the sarvam tts , now in lane 2 we willl 
+apply gaurdl=rails, make it intrrutible and give it some personality '''
